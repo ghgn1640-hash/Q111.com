@@ -1,0 +1,394 @@
+# Q111.com <!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Thi Đấu Bàn Cờ Đồng Đội & AI</title>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --panel-bg: #131c2e;
+            --panel-border: #1e293b;
+            --accent-cyan: #06b6d4;
+            --accent-red: #ef4444;
+            --accent-blue: #3b82f6;
+        }
+
+        body {
+            margin: 0; padding: 15px; box-sizing: border-box;
+            background-color: var(--bg-color); color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+
+        /* PHAN VUNG 1: THANH ĐIỀU KHIỂN TRẬN ĐẤU */
+        #control-panel {
+            background: var(--panel-bg); padding: 15px; border-radius: 12px;
+            border: 1px solid var(--panel-border); margin-bottom: 15px;
+            display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+
+        .setting-item { display: flex; flex-direction: column; gap: 6px; }
+        .setting-item label { font-size: 13px; font-weight: 600; color: #94a3b8; text-transform: uppercase; }
+        
+        select, button {
+            padding: 10px 16px; border-radius: 8px; border: 1px solid #334155;
+            background: #0b0f19; color: #fff; font-weight: bold; cursor: pointer;
+            transition: all 0.2s ease; outline: none;
+        }
+        select:focus { border-color: var(--accent-cyan); }
+        button:hover { background: var(--accent-cyan); color: #000; box-shadow: 0 0 10px rgba(6,182,212,0.4); }
+
+        /* BỐ CỤC CHIẾN TRƯỜNG CHÍNH */
+        #battlefield { display: flex; flex: 1; gap: 15px; overflow: hidden; }
+
+        /* PHAN VUNG 2: CHIẾN TRƯỜNG TRUNG TÂM & 4 CAMERA VỆ TINH */
+        #arena-container {
+            flex: 2; background: var(--panel-bg); border-radius: 12px;
+            border: 1px solid var(--panel-border); display: flex; justify-content: center;
+            align-items: center; position: relative; overflow: hidden;
+        }
+
+        .cam-feed {
+            position: absolute; font-family: monospace; font-size: 11px;
+            background: rgba(11,15,25,0.85); color: #10b981; padding: 4px 8px;
+            border-radius: 4px; border: 1px solid #10b981; font-weight: bold; z-index: 10;
+        }
+        #cam-top-left { top: 12px; left: 12px; }
+        #cam-top-right { top: 12px; right: 12px; }
+        #cam-bottom-left { bottom: 12px; left: 12px; }
+        #cam-bottom-right { bottom: 12px; right: 12px; }
+
+        #board-viewport { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        #game-board {
+            display: grid; grid-template-columns: repeat(8, 52px); grid-template-rows: repeat(8, 52px);
+            background-color: #2b1d0c; padding: 12px; border-radius: 10px;
+            border: 4px solid #1e1307; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .board-cell {
+            border: 1px solid #422d14; display: flex; align-items: center;
+            justify-content: center; cursor: pointer; position: relative; transition: background 0.15s;
+        }
+        .board-cell:hover { background-color: rgba(255,255,255,0.08); }
+        
+        /* Chấm gợi ý nước đi hợp lý */
+        .board-cell.valid-hint::after {
+            content: ''; width: 12px; height: 12px; background: var(--accent-cyan);
+            border-radius: 50%; box-shadow: 0 0 8px var(--accent-cyan);
+        }
+
+        /* Thực thể quân cờ nhân vật có màu sắc Neon */
+        .game-piece {
+            width: 42px; height: 42px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; font-size: 22px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4); z-index: 5;
+            transition: all 0.3s ease;
+        }
+        .piece-red { background: linear-gradient(135deg, #ef4444, #991b1b); border: 2px solid #fca5a5; }
+        .piece-blue { background: linear-gradient(135deg, #3b82f6, #1e40af); border: 2px solid #93c5fd; }
+
+        /* PHAN VUNG 3: HỆ THỐNG SỐ LIỆU ĐIỂM SỐ & LOG TRẬN ĐẤU */
+        #data-panel {
+            flex: 1; background: var(--panel-bg); border-radius: 12px;
+            border: 1px solid var(--panel-border); padding: 15px;
+            display: flex; flex-direction: column; gap: 15px; overflow: hidden;
+        }
+
+        .stats-card {
+            background: #0b0f19; padding: 12px 16px; border-radius: 8px;
+            border-left: 5px solid #fff; display: flex; justify-content: space-between; align-items: center;
+        }
+        #stats-red { border-left-color: var(--accent-red); }
+        #stats-blue { border-left-color: var(--accent-blue); }
+        
+        .team-name { font-weight: bold; font-size: 14px; color: #94a3b8; }
+        .piece-count { font-size: 28px; font-weight: 800; color: #fff; }
+
+        #match-status {
+            font-size: 15px; font-weight: bold; text-align: center;
+            padding: 8px; border-radius: 6px; background: #1e293b; color: #e2e8f0;
+        }
+
+        #battle-log {
+            flex: 1; background: #070a12; border-radius: 8px; padding: 12px;
+            font-family: 'Courier New', Courier, monospace; font-size: 12px;
+            overflow-y: auto; color: #34d399; border: 1px solid #1e293b;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="control-panel">
+        <div class="setting-item">
+            <label>Thể Thức Thi Đấu</label>
+            <select id="match-mode">
+                <option value="2v2">👥 Team 2 VS 2 (Đồng đội 4 người)</option>
+                <option value="2v1">⚖️ Team 2 VS 1 (Chênh lệch lực lượng)</option>
+                <option value="1v1">⚔️ Team 1 VS 1 (Solo Đối kháng)</option>
+            </select>
+        </div>
+        <div class="setting-item">
+            <label>Thành Phần Đội Đỏ</label>
+            <select id="avatar-red">
+                <option value="🥷">🥷 2 Thực Thể AI (AI vs AI)</option>
+                <option value="🧑‍🎤">🧑‍🎤 Chiến Binh Con Người</option>
+            </select>
+        </div>
+        <div class="setting-item">
+            <label>Thành Phần Đội Xanh</label>
+            <select id="avatar-blue">
+                <option value="🧙‍♂️">🧙‍♂️ 2 Thực Thể AI (AI vs AI)</option>
+                <option value="👾">👾 Chiến Binh Con Người</option>
+            </select>
+        </div>
+        <div class="setting-item">
+            <label>Góc Nhìn Camera</label>
+            <select id="camera-control" onchange="switchCameraView(this.value)">
+                <option value="0">🎥 Camera 1 (Toàn Cảnh 0°)</option>
+                <option value="90">🎥 Camera 2 (Góc Phải 90°)</option>
+                <option value="180">🎥 Camera 3 (Đối Diện 180°)</option>
+                <option value="270">🎥 Camera 4 (Góc Trái 270°)</option>
+            </select>
+        </div>
+        <div class="setting-item" style="justify-content: flex-end;">
+            <button onclick="initializeMatch()">KÍCH HOẠT HỆ THỐNG</button>
+        </div>
+    </div>
+
+    <div id="battlefield">
+        
+        <div id="arena-container">
+            <div class="cam-feed" id="cam-top-left">CAM 1 [0° - CHÍNH]</div>
+            <div class="cam-feed" id="cam-top-right">CAM 2 [90° - ĐÔNG]</div>
+            <div class="cam-feed" id="cam-bottom-left">CAM 3 [180° - NAM]</div>
+            <div class="cam-feed" id="cam-bottom-right">CAM 4 [270° - TÂY]</div>
+            
+            <div id="board-viewport">
+                <div id="game-board"></div>
+            </div>
+        </div>
+
+        <div id="data-panel">
+            <div id="match-status">Trạng thái: Sẵn sàng khởi động</div>
+            
+            <div class="stats-card" id="stats-red">
+                <div>
+                    <div class="team-name">ĐỘI ĐỎ</div>
+                    <div style="font-size:11px; color:#f87171;" id="lbl-red-type">Thành viên: AI</div>
+                </div>
+                <div class="piece-count" id="count-red">2</div>
+            </div>
+
+            <div class="stats-card" id="stats-blue">
+                <div>
+                    <div class="team-name">ĐỘI XANH</div>
+                    <div style="font-size:11px; color:#60a5fa;" id="lbl-blue-type">Thành viên: AI</div>
+                </div>
+                <div class="piece-count" id="count-blue">2</div>
+            </div>
+
+            <div style="font-size: 12px; font-weight: bold; color: #64748b; letter-spacing: 1px;">NHẬT KÝ SỐ LIỆU:</div>
+            <div id="battle-log">Hệ thống đang chờ lệnh từ bảng điều khiển...</div>
+        </div>
+    </div>
+
+<script>
+    const gameBoard = document.getElementById("game-board");
+    const boardViewport = document.getElementById("board-viewport");
+    const battleLog = document.getElementById("battle-log");
+    const matchStatus = document.getElementById("match-status");
+
+    const size = 8;
+    let matrix = [];
+    let activeTurn = 1; // 1: Đội Đỏ, 2: Đội Xanh
+    let processLoop = null;
+
+    function switchCameraView(degree) {
+        boardViewport.style.transform = `rotate(${degree}deg)`;
+        pushLog(`Camera giám sát chuyển hướng góc ${degree}°`);
+    }
+
+    function pushLog(message) {
+        battleLog.innerHTML += `<br>[SYS] ${message}`;
+        battleLog.scrollTop = battleLog.scrollHeight;
+    }
+
+    function initializeMatch() {
+        if(processLoop) clearInterval(processLoop);
+
+        // Thiết lập cấu hình hiển thị dựa trên lựa chọn
+        const modeText = document.getElementById("match-mode").value;
+        const redType = document.getElementById("avatar-red").value;
+        const blueType = document.getElementById("avatar-blue").value;
+
+        document.getElementById("lbl-red-type").innerText = "Chế độ: " + (redType === "🥷" ? "2 Thực Thể AI" : "Con Người Đấu");
+        document.getElementById("lbl-blue-type").innerText = "Chế độ: " + (blueType === "🧙‍♂️" ? "2 Thực Thể AI" : "Con Người Đấu");
+
+        // Xây dựng ma trận bàn cờ trống
+        for (let r = 0; r < size; r++) {
+            matrix[r] = [];
+            for (let c = 0; c < size; c++) matrix[r][c] = 0;
+        }
+
+        // Đặt quân cờ hạt giống khởi nguồn ở trung tâm bàn cờ
+        matrix[3][3] = 2; matrix[3][4] = 1;
+        matrix[4][3] = 1; matrix[4][4] = 2;
+
+        activeTurn = 1;
+        pushLog(`Khởi chạy trận đấu thành công. Thể thức: ${modeText}`);
+        refreshArena();
+
+        // Kích hoạt lõi xử lý AI tự động nếu cả hai bên hoặc một bên chọn AI
+        runEngineCore();
+    }
+
+    function refreshArena() {
+        gameBoard.innerHTML = "";
+        let totalRed = 0, totalBlue = 0;
+        let legalMoves = computeLegalMoves(activeTurn);
+
+        const isRedAI = document.getElementById("avatar-red").value === "🥷";
+        const isBlueAI = document.getElementById("avatar-blue").value === "🧙‍♂️";
+        const currentTurnIsAI = (activeTurn === 1 && isRedAI) || (activeTurn === 2 && isBlueAI);
+
+        for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+                const cell = document.createElement("div");
+                cell.classList.add("board-cell");
+
+                // Vẽ các điểm số, gợi ý lộ trình đi nước đi hợp lý cho con người
+                if (!currentTurnIsAI && legalMoves.some(m => m.r === r && m.c === c)) {
+                    cell.classList.add("valid-hint");
+                    cell.onclick = () => triggerHumanAction(r, c);
+                }
+
+                if (matrix[r][c] === 1) {
+                    const piece = document.createElement("div");
+                    piece.classList.add("game-piece", "piece-red");
+                    piece.innerText = document.getElementById("avatar-red").value === "🥷" ? "🥷" : "🧑‍🎤";
+                    cell.appendChild(piece);
+                    totalRed++;
+                } else if (matrix[r][c] === 2) {
+                    const piece = document.createElement("div");
+                    piece.classList.add("game-piece", "piece-blue");
+                    piece.innerText = document.getElementById("avatar-blue").value === "🧙‍♂️" ? "🧙‍♂️" : "👾";
+                    cell.appendChild(piece);
+                    totalBlue++;
+                }
+                gameBoard.appendChild(cell);
+            }
+        }
+
+        // Kết xuất số liệu Real-time lên Phân vùng 3
+        document.getElementById("count-red").innerText = totalRed;
+        document.getElementById("count-blue").innerText = totalBlue;
+
+        if (activeTurn === 1) {
+            matchStatus.innerText = `LƯỢT ĐI: ĐỘI ĐỎ (${isRedAI ? 'AI' : 'HUMAN'})`;
+            matchStatus.style.color = "var(--accent-red)";
+        } else {
+            matchStatus.innerText = `LƯỢT ĐI: ĐỘI XANH (${isBlueAI ? 'AI' : 'HUMAN'})`;
+            matchStatus.style.color = "var(--accent-blue)";
+        }
+
+        // Thẩm định điều kiện kết thúc giải đấu khi kín bàn cờ
+        if (legalMoves.length === 0 && computeLegalMoves(activeTurn === 1 ? 2 : 1).length === 0) {
+            if (totalRed > totalBlue) matchStatus.innerText = "CHUNG CUỘC: ĐỘI ĐỎ GIÀNH CHIẾN THẮNG!";
+            else if (totalBlue > totalRed) matchStatus.innerText = "CHUNG CUỘC: ĐỘI XANH GIÀNH CHIẾN THẮNG!";
+            else matchStatus.innerText = "KẾT QUẢ: HAI ĐỘI HOÀ NHAU!";
+            matchStatus.style.color = "#10b981";
+            pushLog("Trận đấu chính thức khép lại.");
+            clearInterval(processLoop);
+        }
+    }
+
+    function triggerHumanAction(r, c) {
+        executePlacement(r, c, activeTurn);
+        passTurnControl();
+    }
+
+    function executePlacement(r, c, player) {
+        let opponent = player === 1 ? 2 : 1;
+        matrix[r][c] = player;
+
+        const vectors = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+        vectors.forEach(([dr, dc]) => {
+            let nr = r + dr, nc = c + dc;
+            let captured = [];
+            while(nr >= 0 && nr < size && nc >= 0 && nc < size && matrix[nr][nc] === opponent) {
+                captured.push({r: nr, c: nc});
+                nr += dr; nc += dc;
+            }
+            if(captured.length > 0 && nr >= 0 && nr < size && nc >= 0 && nc < size && matrix[nr][nc] === player) {
+                captured.forEach(pos => matrix[pos.r][pos.c] = player);
+            }
+        });
+
+        pushLog(`Phe ${player === 1 ? 'ĐỎ' : 'XANH'} điều phối quân xuống ô Toạ độ [Hàng ${r + 1}, Cột ${c + 1}]`);
+    }
+
+    function passTurnControl() {
+        activeTurn = activeTurn === 1 ? 2 : 1;
+        refreshArena();
+
+        if (computeLegalMoves(activeTurn).length === 0) {
+            activeTurn = activeTurn === 1 ? 2 : 1; 
+            refreshArena();
+        }
+    }
+
+    // Lõi quét và vận hành thuật toán cho 2 Thực thể AI độc lập tự động đấu nhau
+    function runEngineCore() {
+        processLoop = setInterval(() => {
+            const isRedAI = document.getElementById("avatar-red").value === "🥷";
+            const isBlueAI = document.getElementById("avatar-blue").value === "🧙‍♂️";
+
+            if ((activeTurn === 1 && isRedAI) || (activeTurn === 2 && isBlueAI)) {
+                let options = computeLegalMoves(activeTurn);
+                if (options.length > 0) {
+                    // AI tự quét bản đồ toán học, chọn ngẫu nhiên nước tối ưu trong tập hợp nước hợp lý
+                    let decision = options[Math.floor(Math.random() * options.length)];
+                    executePlacement(decision.r, decision.c, activeTurn);
+                    passTurnControl();
+                } else {
+                    passTurnControl();
+                }
+            }
+        }, 1200); // Tốc độ xử lý nước đi của AI là 1.2 giây một lần để ban giám khảo dễ theo dõi số liệu
+    }
+
+    function computeLegalMoves(player) {
+        let targets = [];
+        let opponent = player === 1 ? 2 : 1;
+        const vectors = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+
+        for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+                if (matrix[r][c] !== 0) continue;
+                let match = false;
+
+                for (let [dr, dc] of vectors) {
+                    let nr = r + dr, nc = c + dc;
+                    let hasTarget = false;
+                    while(nr >= 0 && nr < size && nc >= 0 && nc < size && matrix[nr][nc] === opponent) {
+                        hasTarget = true;
+                        nr += dr; nc += dc;
+                    }
+                    if(hasTarget && nr >= 0 && nr < size && nc >= 0 && nc < size && matrix[nr][nc] === player) {
+                        match = true; break;
+                    }
+                }
+                if(match) targets.push({r, c});
+            }
+        }
+        return targets;
+    }
+
+    // Tự động dựng trận địa ban đầu
+    initializeMatch();
+</script>
+</body>
+</html>
